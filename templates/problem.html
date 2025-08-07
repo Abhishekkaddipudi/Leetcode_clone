@@ -1,0 +1,325 @@
+{% extends "base.html" %}
+
+{% block title %}{{ problem.title }} - LeetCode Clone{% endblock %}
+
+{% block head %}
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.2/codemirror.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.2/theme/monokai.min.css">
+{% endblock %}
+
+{% block content %}
+<div class="row">
+    <div class="col-md-6">
+        <div class="card">
+            <div class="card-header">
+                <h3>{{ problem.title }} 
+                    <span class="badge 
+                        {% if problem.difficulty == 'Easy' %}bg-success
+                        {% elif problem.difficulty == 'Medium' %}bg-warning
+                        {% else %}bg-danger
+                        {% endif %}">
+                        {{ problem.difficulty }}
+                    </span>
+                </h3>
+            </div>
+            <div class="card-body">
+                <div class="problem-description">
+                    <h5>Description</h5>
+                    <p>{{ problem.description }}</p>
+                </div>
+                
+                <div class="input-format mt-3">
+                    <h6>Input Format</h6>
+                    <pre>{{ problem.input_format }}</pre>
+                </div>
+                
+                <div class="output-format mt-3">
+                    <h6>Output Format</h6>
+                    <pre>{{ problem.output_format }}</pre>
+                </div>
+                
+                <div class="examples mt-3">
+                    <h6>Example Test Cases</h6>
+                    {% for test_case in test_cases[:2] %}
+                    <div class="example mb-3">
+                        <strong>Example {{ loop.index }}:</strong>
+                        <div class="mt-1">
+                            <strong>Input:</strong>
+                            <pre class="example-code">{{ test_case.input }}</pre>
+                        </div>
+                        <div class="mt-1">
+                            <strong>Output:</strong>
+                            <pre class="example-code">{{ test_case.expected_output }}</pre>
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-md-6">
+        <div class="card">
+            <div class="card-header">
+                <h5>Solution</h5>
+            </div>
+            <div class="card-body">
+                <div class="mb-3">
+                    <textarea id="code-editor" rows="20" class="form-control"># Write your Python code here
+def solution():
+    # Your code here
+    pass
+
+# Call your solution
+solution()
+</textarea>
+                </div>
+                
+                <div class="mb-3">
+                    <button id="submit-btn" class="btn btn-success">Submit Solution</button>
+                    <button id="stop-btn" class="btn btn-danger" style="display: none;">Stop Execution</button>
+                    <button id="clear-btn" class="btn btn-secondary">Clear Code</button>
+                    <button id="fix-indent-btn" class="btn btn-info">Fix Indentation</button>
+                </div>
+                
+                <div id="execution-status" class="alert alert-info" style="display: none;">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <span id="status-text">Running tests...</span>
+                        <div class="spinner-border spinner-border-sm" role="status">
+                            <span class="visually-hidden">Loading...</span>
+                        </div>
+                    </div>
+                </div>
+                
+                <div id="results" class="mt-4" style="display: none;">
+                    <div class="card">
+                        <div class="card-header">
+                            <h6>Results</h6>
+                        </div>
+                        <div class="card-body" id="results-content">
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.2/codemirror.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.2/mode/python/python.min.js"></script>
+
+<script>
+// Initialize CodeMirror with better indentation settings
+const editor = CodeMirror.fromTextArea(document.getElementById('code-editor'), {
+    lineNumbers: true,
+    mode: 'python',
+    theme: 'monokai',
+    indentUnit: 4,
+    tabSize: 4,
+    indentWithTabs: false,
+    smartIndent: true,
+    electricChars: true,
+    lineWrapping: true,
+    autoCloseBrackets: true,
+    matchBrackets: true,
+    extraKeys: {
+        "Tab": function(cm) {
+            if (cm.somethingSelected()) {
+                cm.indentSelection("add");
+            } else {
+                cm.replaceSelection("    ");
+            }
+        },
+        "Shift-Tab": function(cm) {
+            cm.indentSelection("subtract");
+        },
+        "Ctrl-]": function(cm) {
+            cm.indentSelection("add");
+        },
+        "Ctrl-[": function(cm) {
+            cm.indentSelection("subtract");
+        }
+    }
+});
+
+const problemId = {{ problem.id }};
+let currentExecutionId = null;
+
+document.getElementById('submit-btn').addEventListener('click', function() {
+    const code = editor.getValue();
+    const submitBtn = this;
+    const stopBtn = document.getElementById('stop-btn');
+    const statusDiv = document.getElementById('execution-status');
+    const statusText = document.getElementById('status-text');
+    
+    // Generate unique execution ID
+    currentExecutionId = Date.now() + '_' + Math.random().toString(36).substr(2, 9);
+    
+    submitBtn.disabled = true;
+    submitBtn.textContent = 'Running...';
+    stopBtn.style.display = 'inline-block';
+    statusDiv.style.display = 'block';
+    statusText.textContent = 'Running tests...';
+    
+    fetch('/submit', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+            code: code,
+            problem_id: problemId,
+            execution_id: currentExecutionId
+        })
+    })
+    .then(response => response.json())
+    .then(data => {
+        displayResults(data);
+        resetButtons();
+    })
+    .catch(error => {
+        console.error('Error:', error);
+        alert('An error occurred while submitting your solution.');
+        resetButtons();
+    });
+});
+
+document.getElementById('stop-btn').addEventListener('click', function() {
+    if (currentExecutionId) {
+        fetch('/stop', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+                execution_id: currentExecutionId
+            })
+        })
+        .then(response => response.json())
+        .then(data => {
+            const statusText = document.getElementById('status-text');
+            statusText.textContent = 'Stopping execution...';
+        })
+        .catch(error => {
+            console.error('Error stopping execution:', error);
+        });
+    }
+});
+
+document.getElementById('clear-btn').addEventListener('click', function() {
+    editor.setValue('# Write your Python code here\ndef solution():\n    # Your code here\n    pass\n\n# Call your solution\nsolution()');
+});
+
+document.getElementById('fix-indent-btn').addEventListener('click', function() {
+    const code = editor.getValue();
+    const lines = code.split('\n');
+    let fixedLines = [];
+    
+    for (let line of lines) {
+        // Convert tabs to spaces and normalize indentation
+        const fixedLine = line.replace(/\t/g, '    ');
+        fixedLines.push(fixedLine);
+    }
+    
+    // Auto-indent the entire code
+    editor.setValue(fixedLines.join('\n'));
+    
+    // Use CodeMirror's auto-indentation
+    const totalLines = editor.lineCount();
+    editor.operation(function() {
+        for (let i = 0; i < totalLines; i++) {
+            editor.indentLine(i, "smart");
+        }
+    });
+    
+    // Show success message
+    const btn = this;
+    const originalText = btn.textContent;
+    btn.textContent = 'Fixed!';
+    btn.classList.remove('btn-info');
+    btn.classList.add('btn-success');
+    
+    setTimeout(() => {
+        btn.textContent = originalText;
+        btn.classList.remove('btn-success');
+        btn.classList.add('btn-info');
+    }, 1500);
+});
+
+function resetButtons() {
+    const submitBtn = document.getElementById('submit-btn');
+    const stopBtn = document.getElementById('stop-btn');
+    const statusDiv = document.getElementById('execution-status');
+    
+    submitBtn.disabled = false;
+    submitBtn.textContent = 'Submit Solution';
+    stopBtn.style.display = 'none';
+    statusDiv.style.display = 'none';
+    currentExecutionId = null;
+}
+
+function displayResults(data) {
+    const resultsDiv = document.getElementById('results');
+    const resultsContent = document.getElementById('results-content');
+    
+    let html = `
+        <div class="alert ${data.all_passed ? 'alert-success' : 'alert-danger'}">
+            <strong>${data.all_passed ? 'All tests passed!' : 'Some tests failed'}</strong>
+            <br>Passed: ${data.passed_tests}/${data.total_tests} test cases
+        </div>
+    `;
+    
+    data.results.forEach((result, index) => {
+        const badgeClass = result.stopped ? 'bg-warning' : (result.passed ? 'bg-success' : 'bg-danger');
+        const statusText = result.stopped ? 'STOPPED' : (result.passed ? 'PASS' : 'FAIL');
+        
+        html += `
+            <div class="card mb-3">
+                <div class="card-header">
+                    <strong>Test Case ${index + 1}</strong>
+                    <span class="badge ${badgeClass} float-end">
+                        ${statusText}
+                    </span>
+                </div>
+                <div class="card-body">
+                    <div class="row">
+                        <div class="col-md-4">
+                            <strong>Input:</strong>
+                            <pre class="test-case-code">${result.input}</pre>
+                        </div>
+                        <div class="col-md-4">
+                            <strong>Expected Output:</strong>
+                            <pre class="test-case-code">${result.expected_output}</pre>
+                        </div>
+                        <div class="col-md-4">
+                            <strong>Your Output:</strong>
+                            <pre class="test-case-code ${result.passed ? 'text-success' : 'text-danger'}">${result.user_output}</pre>
+                        </div>
+                    </div>
+                    ${result.error ? `<div class="alert alert-danger mt-2"><strong>Error:</strong> ${result.error}</div>` : ''}
+                </div>
+            </div>
+        `;
+    });
+    
+    resultsContent.innerHTML = html;
+    resultsDiv.style.display = 'block';
+    resultsDiv.scrollIntoView({ behavior: 'smooth' });
+}
+
+// Auto-save code to localStorage
+editor.on('change', function() {
+    localStorage.setItem(`problem_${problemId}_code`, editor.getValue());
+});
+
+// Load saved code on page load
+window.addEventListener('load', function() {
+    const savedCode = localStorage.getItem(`problem_${problemId}_code`);
+    if (savedCode) {
+        editor.setValue(savedCode);
+    }
+});
+</script>
+{% endblock %}
